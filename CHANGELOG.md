@@ -21,6 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **nplusone: a loop over `model.objects` or `cls.objects` no longer
+  preloads a date.** The check from #251 that skips a name every model in the
+  schema declares as a plain field only ran when the loop had no model root at
+  all. A root such as `model` or `cls`, which names no model in the schema,
+  left the kind just as unknown, so `row.created_on.isoformat()` got
+  `.select_related("created_on")`, which Django rejects. The check now runs
+  whenever the root is not a model in the schema. A name that some model
+  declares as a relation is still reported. Fixes #429.
+
 - **suggest-indexes: a descending field in an existing index counts.**
   `models.Index(fields=["user", "-thread"])` already serves a filter on
   `user` and `thread`, but the leading `-` kept it from matching, so the same

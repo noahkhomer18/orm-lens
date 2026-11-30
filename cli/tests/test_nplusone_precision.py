@@ -492,6 +492,53 @@ def test_unknown_loop_model_still_guesses_names_that_are_a_relation_somewhere(tm
     assert finding.confidence == "medium"
 
 
+
+def test_variable_model_root_skips_names_that_are_scalar_on_every_model(tmp_path: Path) -> None:
+    # Baserow / PostHog / InvenTree: `for row in model.objects.all()` roots at
+    # the name `model`, which is no model in the schema, so the date field got
+    # select_related("created_on") exactly as an unknown root did before #251.
+    _write(
+        tmp_path / "shop" / "models.py",
+        "from django.db import models\n"
+        "\n"
+        "\n"
+        "class Row(models.Model):\n"
+        "    created_on = models.DateTimeField()\n",
+    )
+    _write(
+        tmp_path / "shop" / "views.py",
+        "def export(model):\n"
+        "    for row in model.objects.all():\n"
+        "        print(row.created_on.isoformat())\n"
+        "\n"
+        "\n"
+        "class Exporter:\n"
+        "    @classmethod\n"
+        "    def rows(cls):\n"
+        "        for row in cls.objects.all():\n"
+        "            print(row.created_on.isoformat())\n",
+    )
+    assert scan_for_nplusone(str(tmp_path), scan_workspace(str(tmp_path))) == []
+
+
+def test_variable_model_root_still_guesses_names_that_are_a_relation_somewhere(
+    tmp_path: Path,
+) -> None:
+    _write(
+        tmp_path / "views.py",
+        "def rows(model):\n"
+        "    for x in model.objects.all():\n"
+        "        print(x.owner.name, x.title.upper())\n",
+    )
+    schema = {
+        "Note": {"owner": "scalar", "title": "scalar"},
+        "Ticket": {"owner": "fk"},
+    }
+    (finding,) = scan_for_nplusone(str(tmp_path), schema)
+    assert finding.accessed == ["owner"]
+    assert finding.suggested_fix == '.select_related("owner")'
+
+
 GFK_MODELS = (
     "from django.contrib.contenttypes.fields import GenericForeignKey\n"
     "from django.contrib.contenttypes.models import ContentType\n"

@@ -1614,7 +1614,12 @@ class NPlusOneScanner(ast.NodeVisitor):
                     kind_hint == "chain"
                     and "*" not in select_set
                     and attr not in select_set
-                    and not (model_root is None and self._scalar_on_every_model(attr))
+                    # A root that names no model in the schema (None, or a variable
+                    # such as ``model`` or ``cls``) leaves the kind unknown too.
+                    and not (
+                        model_root not in self.models_schema
+                        and self._scalar_on_every_model(attr)
+                    )
                 ):
                     uncovered_fk.append(attr)
 
